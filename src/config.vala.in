@@ -1,0 +1,13 @@
+/* config.vala.in —— TextE 构建期配置模板（由 src/meson.build 生成 config.vala）
+ * Copyright (C) 2026 TextE contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * 说明：
+ *   * 本文件由 WP-4（构建/工程基座）独占维护。
+ *   * @VERSION@ 会被 configure_file 替换为 meson.project_version()。
+ *   * Vala 的 -D 仅支持符号、不支持带值宏，故采用生成源文件方案注入版本，
+ *     对外契约：`TextE.VERSION` 为 public const string（当前 "0.1.0"）。
+ */
+namespace TextE {
+	public const string VERSION = "@VERSION@";
+}

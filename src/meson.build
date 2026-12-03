@@ -90,12 +90,24 @@ else
   message('data/resources.gresource.xml 尚未就位（等待 WP-3），暂不编译资源。')
 endif
 
+# --- 构建期配置（D4：注入项目版本）-----------------------------------------
+# Vala 的 -D 仅支持符号、不支持带值宏，故由模板生成 config.vala，暴露
+# `TextE.VERSION`（public const string）供各包（如 WP-3 关于对话框）消费。
+# 对外契约：TextE.VERSION == meson.project_version()（当前 "0.1.0"）。
+texte_config = configure_file(
+  input: 'config.vala.in',
+  output: 'config.vala',
+  configuration: configuration_data({
+    'VERSION': meson.project_version(),
+  }),
+)
+
 # --- 可执行文件 -------------------------------------------------------------
 # 只有入口 main.vala 存在时才建目标：Vala 缺少 main 会链接失败，
 # 而“缺其他源”的编译错误应由对应工作包补齐，不属于构建骨架的缺陷。
 if fs.exists('main.vala')
   executable('texte',
-    texte_app_sources + texte_gresource,
+    texte_app_sources + texte_gresource + texte_config,
     dependencies: texte_deps,
     install: true,
   )
