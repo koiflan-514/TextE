@@ -7,6 +7,8 @@
 > 依据：`docs/SPEC.md` §8 测试矩阵 T1–T13、`docs/PLAN.md` §6 M4 清单
 > 方法：清零重建 + 真实 GUI 驱动（`gdbus org.gtk.Actions` + `niri msg`）、真实 WP-1 代码字节级 harness、隔离 GSettings、实测性能。所有临时产物位于 `/tmp/opencode/texte-m4/`。
 
+> **修订记录**：本报告首轮测试对象为 `8f7010a`（2026-12-03，见 §1–§7，**不改写**）。首轮 5 个缺陷修复入库后，于 **HEAD `afc784b`（2026-12-04）执行最终复测**，逐项关闭证据与 T1–T13 最终判定见 **§8**。
+
 ---
 
 ## 1. 总体结论
@@ -170,4 +172,85 @@
 - 其余产物：`/tmp/opencode/texte-m4/`（各 harness 源码/二进制、日志、E2E 工作副本）；大文件 `/tmp/opencode/texte-large/`（gen-large.sh 生成，可保留作证据）。
 - 测试结束已清理全部遗留 GUI 进程（`pkill -x texte`）与临时大文件；未修改任何源码/构建文件；未执行 git 写操作。
 
-*（报告结束）*
+---
+
+## 8. 复测记录（日期 2026-12-04，HEAD `afc784b`）
+
+> 修复提交：`6a2ae51` fix(document) 修复 D1/D2/D3；`37b3d78` fix(ui) 修复 D5 并接入 `TextE.VERSION`；`afc784b` 入库首轮报告。复测前 `ninja -C build` 无工作、二进制已对应 HEAD；工作区干净。复测脚本/日志位于 `/tmp/opencode/texte-m4/retest/`。
+
+### 8.1 缺陷逐项关闭证据
+
+**D1（高）— 已关闭**
+- **字节级 harness**（真实 WP-1 代码，34/34 PASS）：`.json/.py/.js/.sh/.c/.md/.css/.xml/.yaml/.txt` 共 10 种文本类型全部 `SUCCESS`（不再 `BINARY_REJECTED`）；ELF/PNG/ZIP/随机含 NUL/夹 NUL 文本 5 种仍 `BINARY_REJECTED`；UTF-16LE-BOM 文本仍 `SUCCESS`（无回归）。
+- **真实应用 GUI**（逐文件独立实例，均 PASS）：`.json/.py/.js/.sh/.c/.md/.css/.xml/.yaml` 9 个文件均正常打开（标题 `<file> — TextE`，无二进制对话框）；ELF/PNG/ZIP 3 个仍弹出「疑似二进制」拒绝对话框且不打开。
+- 根因修复确认：`is_binary_mime()` 已改为「先放行 `text/*` 与已知文本 `application/*`（json/js/xml/yaml/toml/php/perl/ruby/python/shellscript/desktop/x-wine-extension-ini 等），二进制按**精确 MIME** 判定」，弃用 `is_a` 继承。
+
+**D2（中）— 已关闭**
+- 字节级：`line100k.txt`（100,001B 单行）→ `NEED_CONFIRM`；`line200k.txt`（200,001B）→ `NEED_CONFIRM`；普通短行 `normal.txt` → `SUCCESS`；**恰好 65,536 字符** → `SUCCESS`（无越界误报）。
+- 根因修复确认：采样长度改为 `max(ENCODING_SAMPLE_BYTES, max_line_length+1)`，`has_overlong_line` 对 `> max_line_length` 触发。
+
+**D3（低）— 已关闭**
+- 字节级：`euc-kr.txt` → `encoding=EUC-KR`、`display_name=EUC-KR`、内容含「한국어」。其余 11 个编码样例仍正确解码（GB18030/BIG5/SHIFT_JIS/ISO-8859-1/UTF-8/UTF-16LE/BE/UTF-32LE 等）。
+- 根因修复确认：`normalize_charset()` 将 `UHC/CP949/EUC-KR` 归一为 `EUC-KR`，`display_name()` 补相应映射。
+
+**D4（低）— 已关闭**
+- `strings build/src/texte | grep -E '^0\.1\.0'` → 仅输出 `0.1.0`（不再有 `0.1.0-dev`）。
+- 根因修复确认：`build/src/config.vala` 生成 `namespace TextE { public const string VERSION = "0.1.0"; }`，`application.vala` 的 `version_string` 读取 `TextE.VERSION`。
+
+**D5（低）— 已关闭**
+- 真实应用 GUI（两种入口，均 PASS）：① 启动空窗口 → `open-uri` 打开文件 → **首个**外部动作 `newline-set::crlf` 即生效（标题变为 `*d5a.txt`，保存后磁盘为 CRLF）；② CLI 带文件参数启动 → **首个** `newline-set::crlf` 即生效（`*d5b.txt`，磁盘 CRLF）。
+- 根因修复确认：页相关动作推迟到首标签建立后挂载、`request_open_file` 先暂存，外部 D-Bus 首次调用即生效（UI 原走 `win.*` 直连不受影响）。
+
+### 8.2 T9 重判 — ✅ PASS（由 FAIL 改判）
+- 多语言样例（`.json/.py/.js/.sh/.c/.md/.css/.xml/.yaml`）经真实应用**全部可正常打开**（见 D1 GUI 证据）。
+- 高亮正确性：`meson test` 的 `test-highlight` **16/16 全过**（extension/content-type/shebang/priority/apply-buffer、light-dark scheme、degrade bytes/long-line/many-lines/restore、enabled/buffer）。
+- 结论：首轮因 D1 导致 `.json/.py/.js/.sh` 无法打开而判 FAIL 的根因已消除，**T9 改判 PASS**。
+
+### 8.3 单元测试与官方集成脚本
+- **`meson test`（HEAD afc784b）：5/5 套件全绿**（validate-desktop-file、test-encoding、test-binary、test-convert、test-highlight）；套内断言 highlight 16/16、binary 15/15、convert 15/15 全 `ok`。
+- **`tests/integration/run-linux.sh`（含 `gen-large.sh` 真实生成大文件）：`PASS=24  FAIL=0  SKIP=3`（退出码 0）**。3 项 SKIP 均为脚本声明的「需人工计时/单元测量」项（本报告已用专门 harness 实测覆盖，见 §8.4）。参考 RSS：empty 峰值 153,668 KiB；open-8MiB 200,480 KiB；open-64MiB 159,788 KiB。
+
+### 8.4 性能复核（修复未引入回归）
+
+| 指标 | 目标 | 首轮（8f7010a） | 复测（afc784b） | 判定 |
+|---|---|---|---|---|
+| 冷启动到可交互 | ≤ 1.0 s | 中位 95 ms | **中位 91 ms**（n=7，87–92） | ✅ 无回归 |
+| 8 MiB 加载（SOFT 边界） | ≤ 1 s | 54.7 ms | **51.9 ms**（3 次中位） | ✅ |
+| 64 MiB 加载（HARD 边界） | ≤ 1 s | 610 ms | **623.1 ms**（3 次中位） | ✅ 无回归 |
+| 64 KiB 编码检测 | < 5 ms | 0.205 ms | **≤ 0.014 ms** | ✅ |
+| 8 KiB 二进制判定 | < 1 ms | 0.0564 ms | **≤ 0.001 ms** | ✅ |
+| 空壳稳态 RSS | 文档基线约 78 MB | ~144 MiB | **~150 MiB（153,292 KiB）** | ⚠️ 仍高于文档基线 |
+| 8 MiB 加载后 RSS | ≤ 2×文件+视图 | ~190 MiB | **~195 MiB（199,828 KiB）** | ✅ 相对判据成立 |
+
+> 说明：`gen-large.sh` 生成的是 8/16/64/65 MiB 档位（无恰好 10 MiB），故 10 MiB 以 8 MiB 边界及 64 MiB 上限两点夹逼——两者均远低于 1 s。
+> 空壳绝对 RSS（~150 MiB）仍显著高于调研文档的 78 MB 基线，与首轮一致，属 GtkSourceView 全量语言规格/渲染/字体缓存等框架固定开销；**该项维持「部分通过/观察项」，未美化**。
+
+### 8.5 T1–T13 最终判定表（HEAD `afc784b`）
+
+| 编号 | 测试项 | 首轮 | 最终判定 | 依据 |
+|---|---|---|---|---|
+| T1 | 构建 | PASS | ✅ **PASS** | ninja 无工作（先前 72/72）；meson test 5/5 |
+| T2 | Wayland 运行/单实例 | PASS | ✅ **PASS** | 冒烟建窗、niri 列出 TextE、无 CRITICAL |
+| T3 | 编码样例（12） | PASS | ✅ **PASS** | 12/12 解码正确、往返一致 |
+| T4 | 二进制拦截 | PASS | ✅ **PASS** | ELF/PNG/ZIP/NUL 5 类仍拦截，UTF-16 不误杀 |
+| T5 | 大文件策略 | PASS | ✅ **PASS** | 8/64/65 MiB 边界正确；D2 修复后长行/多行确认框齐全 |
+| T6 | 查找替换 | PASS | ✅ **PASS** | GtkSource SearchContext 引擎级验证（键盘注入受限） |
+| T7 | 保存/另存/原子写/未保存保护 | PASS | ✅ **PASS** | GUI 端到端 CRLF/GBK 保持、未保存确认 |
+| T8 | 多标签 | PASS | ✅ **PASS** | 双标签独立、切换互不干扰、关闭回退空标签 |
+| T9 | GtkSourceView5 高亮 | ❌ FAIL | ✅ **PASS** | D1 修复后多语言全部可打开；highlight 16/16 |
+| T10 | 编辑基础（撤销/重做/未保存/IME） | ⚠️ 部分 | ⚠️ **部分通过** | 撤销/重做/未保存标记 PASS；**IME 中文预编辑受环境限制未实测**（`GTK_IM_MODULE` 空、无注入通道），非失败 |
+| T11 | 状态栏/多标签/设置/关于 | PASS | ✅ **PASS** | GSettings 4/4；D4 修复后关于版本 `0.1.0` |
+| T12 | 性能/内存 | ✅ PASS（基线存疑） | ⚠️ **部分通过** | 冷启动/加载/检测全达标；**空壳绝对 RSS 仍高于文档 78 MB 基线**（环境/框架开销，观察项） |
+| T13 | Wine/Windows 路线说明 | PASS | ✅ **PASS** | 说明文档正确，本期不适用实际构建 |
+
+**最终计数：11 PASS、0 FAIL、2 部分通过（T10 环境限制、T12 内存绝对基线）**。
+
+### 8.6 最终结论
+- 首轮 5 个缺陷（D1 高 / D2 中 / D3·D4·D5 低）**全部修复并逐项复测关闭**，无回归（D1 修复未误杀二进制，D2 修复无误报普通文件，编码/保存/多标签照常）。
+- **T9 由 FAIL 改判 PASS**；T1–T13 最终为 **11 PASS / 0 FAIL / 2 部分通过**，两项「部分通过」均为环境/基线限制，如实维持、未美化。
+- 单元测试 5/5 套件全绿；官方 `run-linux.sh` **PASS=24 FAIL=0 SKIP=3**；性能复核**无回归**（冷启动中位 91 ms、64 MiB 加载 623 ms）。
+- **本轮复测未发现新缺陷**。
+
+---
+
+*（报告结束：首轮记录 §1–§7 保持不变；最终结论以 §8 为准）*
