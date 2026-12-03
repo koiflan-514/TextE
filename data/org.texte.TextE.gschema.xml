@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- org.texte.TextE.gschema.xml
+     Copyright (C) 2026 TextE contributors
+     SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<schemalist gettext-domain="texte">
+  <enum id="org.texte.TextE.ThemeMode">
+    <value nick="system" value="0"/>
+    <value nick="light" value="1"/>
+    <value nick="dark" value="2"/>
+  </enum>
+
+  <schema id="org.texte.TextE" path="/org/texte/TextE/">
+    <!-- ===== 外观 ===== -->
+    <key name="theme-mode" enum="org.texte.TextE.ThemeMode">
+      <default>'system'</default>
+      <summary>亮/暗主题模式</summary>
+      <description>system = 跟随系统 prefer-dark；light = 强制浅色；dark = 强制深色。</description>
+    </key>
+    <key name="light-scheme" type="s">
+      <default>''</default>
+      <summary>首选浅色 GtkSourceView 配色方案 ID</summary>
+      <description>空串表示使用默认（Adwaita）。无效 ID 回落到默认。</description>
+    </key>
+    <key name="dark-scheme" type="s">
+      <default>''</default>
+      <summary>首选深色 GtkSourceView 配色方案 ID</summary>
+      <description>空串表示使用默认（Adwaita-dark）。无效 ID 回落到默认。</description>
+    </key>
+
+    <!-- ===== 编辑器视图 ===== -->
+    <key name="font-family" type="s">
+      <default>''</default>
+      <summary>编辑器字体族</summary>
+      <description>空串表示使用 TextE.Platform.monospace_font_css 给出的默认等宽字体族。</description>
+    </key>
+    <key name="font-size" type="d">
+      <range min="6.0" max="72.0"/>
+      <default>12.0</default>
+      <summary>编辑器字号（pt）</summary>
+    </key>
+    <key name="show-line-numbers" type="b">
+      <default>false</default>
+      <summary>显示行号</summary>
+    </key>
+    <key name="wrap-lines" type="b">
+      <default>true</default>
+      <summary>自动换行</summary>
+    </key>
+    <key name="highlight-enabled" type="b">
+      <default>true</default>
+      <summary>语法高亮总开关</summary>
+    </key>
+    <key name="tab-width" type="u">
+      <range min="1" max="16"/>
+      <default>4</default>
+      <summary>制表符显示宽度</summary>
+    </key>
+    <key name="highlight-current-line" type="b">
+      <default>true</default>
+      <summary>高亮当前行</summary>
+    </key>
+
+    <!-- ===== 新建文档 ===== -->
+    <key name="default-encoding" type="s">
+      <default>'UTF-8'</default>
+      <summary>新建文档默认编码（iconv 名）</summary>
+    </key>
+    <key name="default-bom" type="b">
+      <default>false</default>
+      <summary>新建文档默认写入 BOM</summary>
+    </key>
+    <key name="default-newline" type="s">
+      <default>'lf'</default>
+      <summary>新建文档默认换行类型</summary>
+      <description>lf / crlf / cr。</description>
+    </key>
+
+    <!-- ===== 文件 ===== -->
+    <key name="reopen-last-session" type="b">
+      <default>true</default>
+      <summary>启动时恢复上次打开的标签</summary>
+      <description>仅恢复文件路径，不恢复内容（SPEC §7：不存会话内容）。</description>
+    </key>
+    <key name="soft-max-bytes" type="x">
+      <range min="0" max="68719476736"/>
+      <default>8388608</default>
+      <summary>大文件确认阈值（字节）</summary>
+    </key>
+    <key name="hard-max-bytes" type="x">
+      <range min="0" max="68719476736"/>
+      <default>67108864</default>
+      <summary>大文件拒绝阈值（字节）</summary>
+    </key>
+    <key name="use-uchardet" type="b">
+      <default>true</default>
+      <summary>编码检测时使用 uchardet</summary>
+    </key>
+  </schema>
+</schemalist>

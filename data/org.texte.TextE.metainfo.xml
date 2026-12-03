@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- org.texte.TextE.metainfo.xml
+     Copyright (C) 2026 TextE contributors
+     SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<component type="desktop-application">
+  <id>org.texte.TextE</id>
+
+  <name>TextE</name>
+  <summary>轻量、可靠的纯文本编辑器</summary>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <description>
+    <p>
+      TextE 是一款像记事本一样简单可靠的纯文本编辑器：打开即用、启动快、
+      内存有界、行为可预期。
+    </p>
+    <p>主要特性：</p>
+    <ul>
+      <li>自动识别 Codepage/Unicode 编码（UTF-8、UTF-16、UTF-32、GBK、GB18030、Big5、Shift-JIS、EUC-KR、Latin-1 等），并可手动切换</li>
+      <li>打开二进制文件时明确拒绝编辑，绝不损坏数据</li>
+      <li>大文件先告知再加载，超限自动降低高亮以保持流畅</li>
+      <li>基于 GtkSourceView 的语法着色，支持约 180 种语言与亮/暗配色</li>
+      <li>多标签页、查找替换、行号、自动换行、缩放与设置持久化</li>
+      <li>标准 GTK4 外观，支持 Linux / Wayland</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">org.texte.TextE.desktop</launchable>
+
+  <url type="homepage">https://github.com/texte/texte</url>
+  <url type="bugtracker">https://github.com/texte/texte/issues</url>
+
+  <categories>
+    <category>Utility</category>
+    <category>TextEditor</category>
+  </categories>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-03">
+      <description>
+        <p>首个预览版本：多标签、编码识别与切换、二进制拒绝、大文件策略、语法高亮、查找替换。</p>
+      </description>
+    </release>
+  </releases>
+
+  <developer id="org.texte">
+    <name>TextE contributors</name>
+  </developer>
+
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </recommends>
+
+  <provides>
+    <binary>texte</binary>
+    <mediatype>text/plain</mediatype>
+  </provides>
+</component>

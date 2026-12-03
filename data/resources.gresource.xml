@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- resources.gresource.xml
+     Copyright (C) 2026 TextE contributors
+     SPDX-License-Identifier: GPL-3.0-or-later
+
+     资源前缀与 Application.RESOURCE_PREFIX 一致：/org/texte/TextE
+     CSS 由 Application.startup 以 /org/texte/TextE/style.css 加载。
+     图标同时编译进资源，确保未安装时也能显示窗口图标。
+-->
+<gresources>
+  <gresource prefix="/org/texte/TextE">
+    <file>style.css</file>
+    <file>icons/org.texte.TextE.svg</file>
+  </gresource>
+</gresources>

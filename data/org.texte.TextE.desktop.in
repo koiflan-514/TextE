@@ -1,0 +1,21 @@
+# org.texte.TextE.desktop.in
+# Copyright (C) 2026 TextE contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# 桌面入口。字符串以中文为主，由 i18n.merge_file 提取到 po/ 供翻译。
+[Desktop Entry]
+Type=Application
+Name=TextE
+GenericName=文本编辑器
+Comment=轻量、可靠的纯文本编辑器
+Exec=texte %F
+Icon=org.texte.TextE
+Terminal=false
+Categories=Utility;TextEditor;GTK;
+Keywords=text;editor;notepad;plain text;文本;编辑器;记事本;
+MimeType=text/plain;
+StartupNotify=true
+StartupWMClass=org.texte.TextE
+SingleMainWindow=true
+# X-GNOME- 相关的桌面集成（可缺省）
+X-Purism-FormFactor=Workstation;Mobile;
