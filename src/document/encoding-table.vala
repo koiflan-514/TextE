@@ -78,6 +78,10 @@ namespace TextE {
       if (iconv_name == "EUC-KR") {
         return "EUC-KR";
       }
+      // uchardet 可能返回微软别名 UHC/CP949，按 EUC-KR 显示
+      if (iconv_name == "UHC" || iconv_name == "CP949") {
+        return "EUC-KR";
+      }
       if (iconv_name == "WINDOWS-1252") {
         return "Latin-1 (Windows-1252)";
       }

@@ -27,9 +27,6 @@ namespace TextE {
    *  算法思路 inspired by zlib txtvsbin 与 GtkSourceView is_utf8_sample
    *  （见 docs/research/oss-editors.md §6.1）。 */
   public class BinaryDetector : GLib.Object {
-    [CCode (cname = "g_content_type_is_a")]
-    private static extern bool g_content_type_is_a (string type, string possible_type);
-
     public BinaryDetector () {
     }
 
@@ -102,28 +99,80 @@ namespace TextE {
     }
 
     /** 判断 content_type 是否属于二进制类（MIME 弱否决名单）。
-     *  注意：g_content_type_is_a 不支持 "image/*" 这类通配符，
-     *  媒体大类必须用前缀匹配；具体应用类型再交给 GIO 判定继承关系。 */
+     *  注意：不能使用 g_content_type_is_a(type, "application/x-executable")：
+     *  本机 GIO 的继承表会把 application/json、text/javascript、text/x-python、
+     *  text/x-shellscript 等文本类型也判为 x-executable 子类，造成误杀。
+     *  因此这里改为：先放行 text/* 与已知文本 application/*，再按精确 MIME
+     *  或明确的二进制前缀判定。 */
     private static bool is_binary_mime (string content_type) {
+      // 文本大类一律放行（MIME 只用于弱否决，不能反过来误杀文本）
+      if (is_text_mime (content_type)) {
+        return false;
+      }
+      // 媒体大类用前缀匹配（g_content_type_is_a 不支持通配符）
       if (content_type.has_prefix ("image/")
           || content_type.has_prefix ("audio/")
           || content_type.has_prefix ("video/")) {
         return true;
       }
-      if (g_content_type_is_a (content_type, "application/x-executable")) {
+      // 可执行/目标文件/归档/文档：精确 MIME 匹配，避免继承误报
+      string[] binary_types = {
+        "application/x-executable",
+        "application/x-pie-executable",
+        "application/x-sharedlib",
+        "application/x-object",
+        "application/x-elf",
+        "application/x-dosexec",
+        "application/x-msdownload",
+        "application/vnd.microsoft.portable-executable",
+        "application/zip",
+        "application/gzip",
+        "application/x-gzip",
+        "application/x-tar",
+        "application/x-compressed-tar",
+        "application/x-bzip2",
+        "application/x-xz",
+        "application/x-7z-compressed",
+        "application/x-rar",
+        "application/x-rar-compressed",
+        "application/vnd.rar",
+        "application/x-archive",
+        "application/pdf"
+      };
+      foreach (var t in binary_types) {
+        if (content_type == t) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    /** 已知文本 MIME：这些类型即使在 GIO 继承表中被标为可执行子类也必须放行。 */
+    private static bool is_text_mime (string content_type) {
+      if (content_type.has_prefix ("text/")) {
         return true;
       }
-      if (g_content_type_is_a (content_type, "application/zip")) {
-        return true;
-      }
-      if (g_content_type_is_a (content_type, "application/gzip")) {
-        return true;
-      }
-      if (g_content_type_is_a (content_type, "application/x-tar")) {
-        return true;
-      }
-      if (g_content_type_is_a (content_type, "application/pdf")) {
-        return true;
+      string[] text_app_types = {
+        "application/json",
+        "application/javascript",
+        "application/ecmascript",
+        "application/xml",
+        "application/xhtml+xml",
+        "application/x-yaml",
+        "application/yaml",
+        "application/toml",
+        "application/x-httpd-php",
+        "application/x-perl",
+        "application/x-ruby",
+        "application/x-python",
+        "application/x-shellscript",
+        "application/x-desktop",
+        "application/x-wine-extension-ini"
+      };
+      foreach (var t in text_app_types) {
+        if (content_type == t) {
+          return true;
+        }
       }
       return false;
     }

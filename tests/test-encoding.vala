@@ -91,6 +91,11 @@ namespace TextE {
     GLib.assert_cmpstr (EncodingTable.display_name ("SHIFT_JIS"), GLib.CompareOperator.EQ, "Shift-JIS");
     GLib.assert_cmpstr (EncodingTable.display_name ("WINDOWS-1252"),
                              GLib.CompareOperator.EQ, "Latin-1 (Windows-1252)");
+    // D3：uchardet 的微软别名 UHC/CP949 显示为 EUC-KR
+    GLib.assert_cmpstr (EncodingTable.display_name ("UHC"),
+                             GLib.CompareOperator.EQ, "EUC-KR");
+    GLib.assert_cmpstr (EncodingTable.display_name ("CP949"),
+                             GLib.CompareOperator.EQ, "EUC-KR");
     // 未知编码原样返回
     GLib.assert_cmpstr (EncodingTable.display_name ("UNKNOWN-ENC"),
                              GLib.CompareOperator.EQ, "UNKNOWN-ENC");
@@ -225,6 +230,22 @@ namespace TextE {
     GLib.assert_true (text.contains ("Café"));
   }
 
+  /* ---- D3：UHC/CP949 归一为 EUC-KR ---- */
+
+  private static void test_uhc_normalized_to_euc_kr () {
+#if UCHARDI
+    var detector = new EncodingDetector (true);
+    var euckr = load_enc ("euc-kr.txt");
+    string? bom = null;
+    var d = detector.detect (euckr, out bom);
+    // 本机 uchardet 原报 UHC；归一后必须是 EUC-KR
+    GLib.assert_cmpstr (d.charset, GLib.CompareOperator.EQ, "EUC-KR");
+    string text = "";
+    GLib.assert_true (detector.decode (euckr, "EUC-KR", false, out text));
+    GLib.assert_true (text.contains ("한국어"));
+#endif
+  }
+
   /* ---- EncodingDetector: decode/encode 往返 ---- */
 
   private static void test_roundtrip_utf8 () {
@@ -279,6 +300,7 @@ namespace TextE {
     GLib.Test.add_func ("/test_detect_bom", test_detect_bom);
     GLib.Test.add_func ("/test_detect_utf8", test_detect_utf8);
     GLib.Test.add_func ("/test_detect_cjk", test_detect_cjk);
+    GLib.Test.add_func ("/test_uhc_normalized_to_euc_kr", test_uhc_normalized_to_euc_kr);
     GLib.Test.add_func ("/test_roundtrip_utf8", test_roundtrip_utf8);
     GLib.Test.add_func ("/test_roundtrip_gbk", test_roundtrip_gbk);
     GLib.Test.add_func ("/test_decode_utf16le_bom", test_decode_utf16le_bom);

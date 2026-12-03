@@ -251,8 +251,39 @@ namespace TextE {
     GLib.assert_true (confirmed.text.contains ("文本"));
   }
 
-  private static LoadResult run_read_confirmed (FileLoader loader, GLib.File file, string enc) {
-    var holder = new ProbeHolder ();
+  /* ---- D2：单行超长（< 8 MiB）必须 NEED_CONFIRM ---- */
+
+  private static void test_loader_overlong_line_need_confirm () {
+    var limits = new FileLimits ();
+    var detector = new EncodingDetector (true);
+    var bin = new BinaryDetector ();
+    var loader = new FileLoader (limits, detector, bin);
+
+    // 100,000 字节单行（无换行）→ 应弹确认，而非直接 SUCCESS
+    var tmp = GLib.File.new_for_path (tmp_path ("overlong-100k.txt"));
+    uint8[] data = new uint8[100000];
+    for (var i = 0; i < data.length; i++) {
+      data[i] = (uint8) 'a';
+    }
+    string? etag = null;
+    tmp.replace_contents (data, null, false, GLib.FileCreateFlags.NONE,
+                          out etag, null);
+    var result = run_probe (loader, tmp, null);
+    GLib.assert_true (result.outcome == LoadOutcome.NEED_CONFIRM);
+
+    // 边界：恰好 max_line_length(65536) 字节的单行不触发确认
+    var edge = GLib.File.new_for_path (tmp_path ("overlong-edge-65536.txt"));
+    uint8[] edge_data = new uint8[FileLimits.MAX_LINE_LENGTH];
+    for (var i = 0; i < edge_data.length; i++) {
+      edge_data[i] = (uint8) 'b';
+    }
+    edge.replace_contents (edge_data, null, false, GLib.FileCreateFlags.NONE,
+                           out etag, null);
+    var edge_result = run_probe (loader, edge, null);
+    GLib.assert_true (edge_result.outcome == LoadOutcome.SUCCESS);
+  }
+
+  private static LoadResult run_read_confirmed (FileLoader loader, GLib.File file, string enc) {    var holder = new ProbeHolder ();
     var loop = new GLib.MainLoop (null, false);
     read_confirmed_coro (loader, file, enc, holder, loop);
     loop.run ();
@@ -370,6 +401,7 @@ namespace TextE {
     GLib.Test.add_func ("/test_loader_binary_rejected", test_loader_binary_rejected);
     GLib.Test.add_func ("/test_loader_file_too_large", test_loader_file_too_large);
     GLib.Test.add_func ("/test_loader_need_confirm", test_loader_need_confirm);
+    GLib.Test.add_func ("/test_loader_overlong_line_need_confirm", test_loader_overlong_line_need_confirm);
     GLib.Test.add_func ("/test_loader_forced_encoding", test_loader_forced_encoding);
     GLib.Test.add_func ("/test_saver_save_bytes", test_saver_save_bytes);
     GLib.Test.add_func ("/test_saver_save_document_utf8", test_saver_save_document_utf8);

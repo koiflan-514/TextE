@@ -140,6 +140,30 @@ namespace TextE {
     GLib.assert_false (detector.looks_binary (text_data, "text/plain"));
   }
 
+  /* ---- BinaryDetector: D1 文本 MIME 不得误杀 ---- */
+
+  private static void test_mime_text_types_not_binary () {
+    var detector = new BinaryDetector ();
+    var text_data = load_enc ("utf8.txt");
+    // .json/.py/.js/.sh 等常见文本类型（本机 GIO 会把它们误判为
+    // application/x-executable 子类，MIME 判定必须显式放行）
+    string[] text_types = {
+      "text/plain", "text/html", "text/css", "text/csv",
+      "text/javascript", "text/x-python", "text/x-shellscript",
+      "application/json", "application/javascript", "application/ecmascript",
+      "application/xml", "application/xhtml+xml",
+      "application/x-yaml", "application/yaml", "application/toml",
+      "application/x-perl", "application/x-ruby"
+    };
+    foreach (var t in text_types) {
+      GLib.assert_false (detector.looks_binary (text_data, t));
+    }
+    // 真二进制仍须否决
+    GLib.assert_true (detector.looks_binary (text_data, "application/x-sharedlib"));
+    GLib.assert_true (detector.looks_binary (text_data, "application/gzip"));
+    GLib.assert_true (detector.looks_binary (text_data, "application/x-tar"));
+  }
+
   /* ---- BinaryDetector: has_utf16_32_bom ---- */
 
   private static void test_has_utf16_32_bom () {
@@ -209,6 +233,7 @@ namespace TextE {
     GLib.Test.add_func ("/test_utf32le_bom_text_not_binary", test_utf32le_bom_text_not_binary);
     GLib.Test.add_func ("/test_gbk_text_not_binary", test_gbk_text_not_binary);
     GLib.Test.add_func ("/test_mime_veto", test_mime_veto);
+    GLib.Test.add_func ("/test_mime_text_types_not_binary", test_mime_text_types_not_binary);
     GLib.Test.add_func ("/test_has_utf16_32_bom", test_has_utf16_32_bom);
     GLib.Test.add_func ("/test_control_char_ratio", test_control_char_ratio);
     return GLib.Test.run ();

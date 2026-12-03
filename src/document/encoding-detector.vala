@@ -106,7 +106,7 @@ namespace TextE {
       // 第 3 步：uchardet 统计检测（可选）
 #if UCHARDI
       if (use_uchardet) {
-        var cs = uchardet_detect (head);
+        var cs = normalize_charset (uchardet_detect (head));
         if (cs != null && cs != "" && cs != "ASCII") {
           // uchardet 结果需验证：失败率 < 2% 才可信
           var rate = failure_rate (head, cs);
@@ -240,6 +240,19 @@ namespace TextE {
     }
 
     /* ---- 私有辅助 ---- */
+
+    /** 归一化 uchardet 的微软别名：UHC/CP949 实为 EUC-KR 的兼容扩展，
+     *  统一显示/记录为 EUC-KR（iconv 解码两者等价，不改解码路径）。 */
+    private static string? normalize_charset (string? cs) {
+      if (cs == null) {
+        return null;
+      }
+      var upper = cs.up ();
+      if (upper == "UHC" || upper == "CP949" || upper == "EUC-KR") {
+        return "EUC-KR";
+      }
+      return cs;
+    }
 
     /** 返回候选中失败率最低且 < 2% 的编码；均不可靠返回 null。
      *  平手时取候选顺序靠前者（UTF-8 在首位，实现平手优先）。 */

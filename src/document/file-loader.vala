@@ -82,12 +82,17 @@ namespace TextE {
                             _("文件过大（%s 字节），为保护性能不予打开").printf (size.to_string ()));
       }
 
-      // 3. 读取采样头（编码检测 64 KiB / 二进制判定 8 KiB，取较大者）
+      // 3. 读取采样头：编码 64 KiB / 二进制 8 KiB；超长行需再多读 1 字节
+      //    （否则 64 KiB 采样永远无法超过 65536 阈值，AC-6.3 失效）
       if (size == 0) {
         // 空文件：直接成功
         return make_result (LoadOutcome.SUCCESS, "UTF-8", false, "lf", "", size, ct, null);
       }
-      var sample_size = (int) ((int64) FileLimits.ENCODING_SAMPLE_BYTES < size ? (int64) FileLimits.ENCODING_SAMPLE_BYTES : size);
+      var sample_need = (int64) FileLimits.ENCODING_SAMPLE_BYTES;
+      if (limits.max_line_length > 0 && (int64) limits.max_line_length + 1 > sample_need) {
+        sample_need = (int64) limits.max_line_length + 1;
+      }
+      var sample_size = (int) (sample_need < size ? sample_need : size);
       uint8[] head = null;
       try {
         var stream = yield file.read_async (GLib.Priority.DEFAULT, cancellable);
@@ -107,9 +112,14 @@ namespace TextE {
       if (head == null) {
         head = new uint8[0];
       }
+      // 编码检测严格只用前 64 KiB；二进制判定只用前 8 KiB
+      uint8[] enc_head = head.length > FileLimits.ENCODING_SAMPLE_BYTES
+        ? head[0:FileLimits.ENCODING_SAMPLE_BYTES] : head;
+      uint8[] bin_head = head.length > FileLimits.BINARY_SAMPLE_BYTES
+        ? head[0:FileLimits.BINARY_SAMPLE_BYTES] : head;
 
       // 4. 二进制三级判定
-      if (bin.looks_binary (head, ct)) {
+      if (bin.looks_binary (bin_head, ct)) {
         return make_result (LoadOutcome.BINARY_REJECTED, "UTF-8", false, "lf", "", size, ct,
                             _("该文件疑似二进制文件，TextE 不支持编辑"));
       }
@@ -120,16 +130,16 @@ namespace TextE {
       string? short_hint = null;
       if (forced_encoding != null) {
         encoding = forced_encoding;
-        var bom = detect_bom (head);
+        var bom = detect_bom (enc_head);
         // 强制重开：BOM 类型与强制编码一致时保留，否则剥离；
         // "UTF-8-BOM" 为展示用伪编码名，恒带 BOM。
         has_bom = (encoding == "UTF-8-BOM" || (bom != null && bom == forced_encoding));
       } else {
         string? bom_name = null;
-        var detection = enc.detect (head, out bom_name);
+        var detection = enc.detect (enc_head, out bom_name);
         if (detection.charset == null) {
           // 无法判定：短文本（< 32 字节）回退 UTF-8 继续解码（不得返回空文本）
-          if (head.length < 32) {
+          if (enc_head.length < 32) {
             short_hint = _("编码检测不可靠，已按 UTF-8 打开，可手动切换编码");
             encoding = "UTF-8";
             has_bom = false;
