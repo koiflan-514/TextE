@@ -39,8 +39,11 @@ namespace TextE {
         /** 应用设置；schema 缺失时为 null（启动不崩溃，设置不持久化）。 */
         public GLib.Settings? settings { get; private set; }
 
-        /** 版本号（由构建系统注入 TEXT_E_VERSION 宏）。 */
-        public string version_string { get; private set; }
+        /**
+         * 版本号（D4）：统一取自 WP-4 的 meson 生成源 `config.vala` 中的 TextE.VERSION
+         * （值来自 meson.project_version()）。不再使用硬编码的 "0.1.0-dev"。
+         */
+        public string version_string { get { return TextE.VERSION; } }
 
         /** 转发到窗口的本地动作名（无参数）。 */
         private const string[] FORWARDED_ACTIONS = {
@@ -59,12 +62,7 @@ namespace TextE {
 
         public Application () {
             Object (application_id: APP_ID, flags: GLib.ApplicationFlags.HANDLES_OPEN);
-            // 构建系统注入版本号；未注入时回落开发版本。
-#if TEXT_E_VERSION
-            version_string = TEXT_E_VERSION;
-#else
-            version_string = "0.1.0-dev";
-#endif
+            // 版本号直接读取 TextE.VERSION（跨包契约，见 version_string 注释）。
         }
 
         protected override void startup () {
@@ -263,7 +261,8 @@ namespace TextE {
                 win = create_window ();
             }
             if (win != null) {
-                win.open_file (file);
+                // 交给窗口：窗口若尚在初始化（无标签），由它暂存并在就绪后打开（D5）。
+                win.request_open_file (file);
             }
         }
 

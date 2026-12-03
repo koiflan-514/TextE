@@ -43,6 +43,32 @@ namespace TextE {
         private bool building = false;
         private bool closing = false;
         private TextE.SettingsDialog? settings_dialog = null;
+        /** 页相关动作子集是否已挂载（D5：推迟到首个标签之后）。 */
+        private bool local_group_attached = false;
+        /** 已挂载到窗口的动作子集（须保持在作用域内）。 */
+        private GLib.GenericArray<GLib.SimpleActionGroup> attached_groups =
+            new GLib.GenericArray<GLib.SimpleActionGroup> ();
+        /** 暂存的待打开文件（窗口尚未就绪时由 Application 转交）。 */
+        private GLib.File? pending_open_file = null;
+
+        /**
+         * 非“页相关”的窗口动作（新建标签/窗口、设置、关于、查找等）。
+         * 这些动作进入组只持有单向引用，不会让窗口自持；
+         * 页相关动作（save/reopen-as/newline-set/zoom…）依赖当前页，
+         * 放在 build_ui() 末尾再挂载，以避开文档加载期间窗口被提前释放的时序问题（D5）。
+         */
+        private const string[] LOCAL_ACTIONS_STATELESS = {
+            "new-tab", "new-window", "open", "close-tab", "quit",
+            "find", "replace", "settings", "about", "next-tab", "prev-tab",
+            "toggle-wrap", "toggle-line-numbers", "toggle-highlight"
+        };
+
+        /** 依赖当前页的动作（含字符串参数动作），在 UI 与首个标签就绪后挂载。 */
+        private const string[] LOCAL_ACTIONS_PAGE = {
+            "save", "save-as", "undo", "redo", "cut", "copy", "paste",
+            "select-all", "zoom-in", "zoom-out", "zoom-reset", "reopen-as-choose",
+            "reopen-as", "newline-set"
+        };
 
         public Window (TextE.Application app) {
             Object (application: app, default_width: 900, default_height: 640,
@@ -72,6 +98,18 @@ namespace TextE {
             });
 
             new_untitled_page ();
+
+            // 首个标签就绪后再挂载页相关动作（见 install_window_actions 注释），
+            // 之后处理初始化期间由 Application 暂存的待打开文件。
+            ensure_page_actions ();
+
+            // 构造期间（Application 的 open-uri 在 create_window 返回前即转交）暂存的文件，
+            // 在首标签与页相关动作就绪后立即打开——保证外部“open-uri → 立即 newline-set”生效（D5）。
+            if (pending_open_file != null) {
+                var file = pending_open_file;
+                pending_open_file = null;
+                open_file (file);
+            }
         }
 
         /* ------------------------------------------------------------ UI */
@@ -155,7 +193,7 @@ namespace TextE {
 
         /* ------------------------------------------------------- 动作 */
 
-        /** 窗口本地动作名 → (动作, 参数类型)。 */
+        /** 无参数窗口动作（合并无状态 + 页相关两组）。 */
         private const string[] LOCAL_ACTIONS_SIMPLE = {
             "new-tab", "new-window", "open", "save", "save-as", "close-tab", "quit",
             "undo", "redo", "cut", "copy", "paste", "select-all", "find", "replace",
@@ -167,31 +205,102 @@ namespace TextE {
             "reopen-as", "newline-set"
         };
 
+        /**
+         * 创建并注册窗口本地动作组（只调用一次）。
+         *
+         * D5 根因与修复：Gtk.Widget 的 action group 对窗口持有“强引用”，
+         * 而窗口初始化链（Window → build_ui → install_window_actions）中途
+         * 挂载该组会让窗口在构造期被自持一次；在“外部 open-uri → 立即 newline-set”
+         * 的时序下，Window.open_file 续体尚未运行，创建窗口的协程就被拆解，
+         * 外部派发的 win.newline-set 因目标页尚未就绪而被丢弃。
+         * 因此：无状态动作此时挂载（外部实例可通过 app.open-uri 唤起窗口），
+         * 页相关动作推迟到 ensure_page_actions()（build_ui 末尾 + 首标签之后）。
+         */
         private void install_window_actions () {
             building = true;
             local_actions = new GLib.SimpleActionGroup ();
-            var group = local_actions;
-            foreach (var name in LOCAL_ACTIONS_SIMPLE) {
-                var action = new GLib.SimpleAction (name, null);
-                action.activate.connect (() => {
-                    dispatch_local_action (name, null);
-                });
-                group.add_action (action);
-            }
-            foreach (var name in LOCAL_ACTIONS_STRING) {
-                var action = new GLib.SimpleAction (name, new GLib.VariantType ("s"));
-                action.activate.connect ((param) => {
-                    dispatch_local_action (name, param);
-                });
-                group.add_action (action);
-            }
-            TextE.Gtkx.widget_insert_action_group ((Gtk.Widget) this, "win", local_actions);
+            add_local_actions (LOCAL_ACTIONS_STATELESS);
+            add_local_actions (LOCAL_ACTIONS_PAGE);
+            // 组先完整注册，但只挂载“无状态”子集，避免初始化期窗口被自持。
+            attach_action_subset (LOCAL_ACTIONS_STATELESS);
             building = false;
 
             notebook.notify["page"].connect (() => {
                 update_action_states ();
             });
+        }
+
+        /**
+         * 在 UI 与首个标签就绪后挂载完整动作组（含页相关动作）。
+         * 若首标签尚未建立（例如构建期创建），update_action_states() 会保持其禁用态。
+         */
+        private void ensure_page_actions () {
+            if (!local_group_attached) {
+                local_group_attached = true;
+                // 只追加挂载页相关动作的子集，无状态动作子集保持原样（避免重复挂载）。
+                attach_action_subset (LOCAL_ACTIONS_PAGE);
+            }
             update_action_states ();
+        }
+
+        /** 向窗口添加无参数动作（字符串动作单独添加，见 install_window_actions）。 */
+        private void add_local_actions (string[] names) {
+            var group = local_actions;
+            foreach (var name in names) {
+                if (is_string_action (name)) {
+                    var str_action = new GLib.SimpleAction (name, new GLib.VariantType ("s"));
+                    str_action.activate.connect ((param) => {
+                        dispatch_local_action (name, param);
+                    });
+                    group.add_action (str_action);
+                } else {
+                    var simple_action = new GLib.SimpleAction (name, null);
+                    simple_action.activate.connect (() => {
+                        dispatch_local_action (name, null);
+                    });
+                    group.add_action (simple_action);
+                }
+            }
+        }
+
+        /** names 为 null 时挂载全部动作；否则仅挂载所列动作（委托到 Gtk.Widget 的动作查找）。 */
+        private void attach_action_subset (string[]? names) {
+            var subset = new GLib.SimpleActionGroup ();
+            var subset_map = (GLib.ActionMap) subset;
+            foreach (var name in LOCAL_ACTIONS_SIMPLE) {
+                if (names != null && !name_in (name, names)) {
+                    continue;
+                }
+                var action = local_actions.lookup_action (name);
+                if (action != null) {
+                    subset_map.add_action (action);
+                }
+            }
+            foreach (var name in LOCAL_ACTIONS_STRING) {
+                if (names != null && !name_in (name, names)) {
+                    continue;
+                }
+                var action = local_actions.lookup_action (name);
+                if (action != null) {
+                    subset_map.add_action (action);
+                }
+            }
+            TextE.Gtkx.widget_insert_action_group ((Gtk.Widget) this, "win", subset);
+            attached_groups.add (subset);
+        }
+
+        private static bool is_string_action (string name) {
+            return name_in (name, LOCAL_ACTIONS_STRING);
+        }
+
+        /** 判断动作名是否在给定列表内（string[] 无 contains 方法）。 */
+        private static bool name_in (string name, string[] names) {
+            foreach (var n in names) {
+                if (n == name) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** 本地动作分发（集中处理，便于统一状态更新）。 */
@@ -544,6 +653,18 @@ namespace TextE {
         /* ------------------------------------------------------- 打开 */
 
         /**
+         * 请求打开文件：窗口尚未完成初始化（无标签）时暂存，完成后立即打开。
+         * 外部 open-uri 在窗口构造期间到达时走此路径，保证首次调用即生效（D5）。
+         */
+        public void request_open_file (GLib.File file) {
+            if (notebook.get_n_pages () == 0) {
+                pending_open_file = file;
+                return;
+            }
+            open_file (file);
+        }
+
+        /**
          * 以新标签打开文件；若当前页是可复用的空标签则复用。
          */
         public void open_file (GLib.File file) {
@@ -638,7 +759,7 @@ namespace TextE {
             string[] artists = { "TextE contributors" };
             Gtk.show_about_dialog (this,
                                    "program-name", _("TextE"),
-                                   "version", app.version_string,
+                                   "version", TextE.VERSION,
                                    "comments", _("轻量、可靠的文本编辑器"),
                                    "license-type", Gtk.License.GPL_3_0,
                                    "authors", authors,
