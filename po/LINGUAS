@@ -1,0 +1,7 @@
+# po/LINGUAS —— 启用的翻译语言
+# Copyright (C) 2026 TextE contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# 源码串为简体中文，默认无需翻译即可正确显示；
+# 这里只预留英文（en.po 为骨架，翻译条目后续补全）。
+en

@@ -1,0 +1,38 @@
+# .gitignore —— TextE
+# Copyright (C) 2026 TextE contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# 构建产物一律在 build/ 下，不入库（CONVENTIONS §4.2）。
+
+# Meson / Ninja 构建目录
+/build/
+/builddir/
+/_build/
+/subprojects/*/build/
+
+# 编译中间产物（若因外部工具外露）
+*.o
+*.a
+*.so
+*.d
+*.c~
+*.vala.c
+*.stamp
+
+# valac 生成的 C 中间文件（Meson 正常放在 build/ 内，此处兜底）
+*.vala.c
+*.vala.h
+
+# 编辑器 / 系统垃圾
+*.swp
+*.swo
+*~
+.cache/
+.directory
+.DS_Store
+
+# 协作 harness 状态（不入库）
+.opencode/
+
+# 测试生成的临时大文件（由 tests/integration/gen-large.sh 产生，默认在 /tmp 下）
+/tests/integration/out/

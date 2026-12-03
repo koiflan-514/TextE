@@ -1,0 +1,11 @@
+# meson_options.txt —— TextE 构建选项
+# Copyright (C) 2026 TextE contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# 启用 libuchardet 统计式编码检测（默认开）。
+# 关闭或系统缺库时，EncodingDetector 退化为“候选编码逐个试解码”，宏 UCHARDI 为 0。
+option('uchardet',
+  type: 'boolean',
+  value: true,
+  description: '启用 libuchardet 编码统计检测（缺失时自动降级）',
+)
