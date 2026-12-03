@@ -47,6 +47,10 @@ add_project_arguments('-DLOCALEDIR="' + get_option('prefix') / get_option('local
 gtk_dep = dependency('gtk4', version: '>=4.10')
 glib_dep = dependency('glib-2.0', version: '>=2.76')
 gio_dep = dependency('gio-2.0', version: '>=2.76')
+# gmodule-2.0：WP-3 的 ui/confirm-dialogs.vala 用 GLib.Module.open() 做运行时探测，
+# 该符号在 libgmodule-2.0 中，Vala 绑定为独立的 gmodule-2.0 包（--pkg gmodule-2.0）。
+# 必须显式声明依赖，不能靠硬编码 -lgmodule-2.0 链接旗标绕过。
+gmodule_dep = dependency('gmodule-2.0', version: '>=2.76')
 gsv_dep = dependency('gtksourceview-5', version: '>=5.10')
 
 # uchardet 为可选依赖（默认开）；缺失时退化为候选编码尝试。
@@ -64,7 +68,7 @@ uchardet_dep = dependency('uchardet', version: '>=0.0.8',
 )
 uchardet_vapi = vapi_dir / 'uchardet.vapi'
 
-texte_deps = [gtk_dep, glib_dep, gio_dep, gsv_dep]
+texte_deps = [gtk_dep, glib_dep, gio_dep, gmodule_dep, gsv_dep]
 
 if get_option('uchardet') and uchardet_dep.found() and fs.exists(uchardet_vapi)
   texte_deps += uchardet_dep

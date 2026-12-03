@@ -21,9 +21,16 @@
 # valac 生成的 C 中间文件（Meson 正常放在 build/ 内，此处兜底）
 *.vala.c
 *.vala.h
+# valac 在源目录意外输出的自动生成 vapi（勿手改、勿入库）
+/texte-core.vapi
 
 # gettext 抽取产物（由 meson compile texte-pot 生成，按需再生成）
 po/*.pot
+
+# Valgrind / 段错误产生的 core dump（体积大，禁止入库）
+vgcore.*
+core
+core.*
 
 # 编辑器 / 系统垃圾
 *.swp
