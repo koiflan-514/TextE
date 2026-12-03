@@ -145,13 +145,34 @@ else
     fi
 fi
 
+# 并行开发期缺源是预期状态：WP-1 的文档核心是全局编译单元的一部分，
+# 缺任一文件都会让整个 valac 调用失败（连带 WP-2/WP-3 的源一起报错）。
+# 这里区分“等待 WP-1 交付”与“真实编译错误”，避免把预期状态误报为 FAIL。
+wp1_missing() {
+    local miss=""
+    for f in src/document/document.vala src/document/file-loader.vala \
+             src/document/file-saver.vala src/document/binary-detector.vala \
+             src/document/encoding-detector.vala src/document/encoding-table.vala \
+             src/document/file-limits.vala; do
+        [ -f "$ROOT_DIR/$f" ] || miss="$miss $(basename "$f")"
+    done
+    printf '%s' "$miss"
+}
+
 if [ "$SKIP_BUILD" -eq 0 ]; then
     info "ninja -C $BUILD_DIR"
     if ninja -C "$BUILD_DIR" >"$LOG_DIR/ninja.log" 2>&1; then
         ok "ninja 编译零错误"
     else
-        bad "ninja 编译失败（日志：tests/integration/out/ninja.log）"
-        grep -E "error:|FAILED:" "$LOG_DIR/ninja.log" | head -20
+        missing=$(wp1_missing)
+        if [ -n "$missing" ]; then
+            skip "ninja 未能完成：等待 WP-1 交付文档核心源文件（${missing# }）"
+            info "缺失文件会让整个 Vala 编译单元失败，属并行开发预期状态"
+            info "日志：tests/integration/out/ninja.log"
+        else
+            bad "ninja 编译失败（日志：tests/integration/out/ninja.log）"
+            grep -E "error:|FAILED:" "$LOG_DIR/ninja.log" | head -20
+        fi
     fi
 fi
 
@@ -160,18 +181,9 @@ if [ -x "$APP" ]; then
 elif [ -f "$BUILD_DIR/build.ninja" ] && ! grep -q "^build src/texte:" "$BUILD_DIR/build.ninja" 2>/dev/null; then
     skip "尚未生成 $APP：Meson 未创建 texte 目标（源文件未齐，等待 WP-1/2/3 交付）"
 else
-    # 目标已定义但产物缺失：多半是某些工作包的源文件尚未交付，编译单元整体失败。
-    missing_wp=""
-    for f in src/document/document.vala src/document/file-loader.vala \
-             src/document/file-saver.vala src/document/binary-detector.vala \
-             src/document/encoding-detector.vala src/document/encoding-table.vala \
-             src/document/file-limits.vala; do
-        [ -f "$ROOT_DIR/$f" ] || missing_wp="$missing_wp $f"
-    done
-    if [ -n "$missing_wp" ]; then
-        skip "尚未生成 $APP：等待 WP-1 交付文档核心源文件（编译单元整体失败，非构建骨架缺陷）"
-        info "缺失：$(echo "$missing_wp" | tr ' ' '\n' | sed '/^$/d' | tr '\n' ' ')"
-        info "详见 tests/integration/out/ninja.log"
+    missing=$(wp1_missing)
+    if [ -n "$missing" ]; then
+        skip "尚未生成 $APP：等待 WP-1 交付文档核心源文件（${missing# }）"
     else
         bad "缺少可执行文件 $APP（Meson 已定义目标，说明编译或链接失败，见 ninja.log）"
     fi
