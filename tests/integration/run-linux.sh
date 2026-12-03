@@ -160,7 +160,21 @@ if [ -x "$APP" ]; then
 elif [ -f "$BUILD_DIR/build.ninja" ] && ! grep -q "^build src/texte:" "$BUILD_DIR/build.ninja" 2>/dev/null; then
     skip "尚未生成 $APP：Meson 未创建 texte 目标（源文件未齐，等待 WP-1/2/3 交付）"
 else
-    bad "缺少可执行文件 $APP（Meson 已定义目标，说明编译或链接失败，见 ninja.log）"
+    # 目标已定义但产物缺失：多半是某些工作包的源文件尚未交付，编译单元整体失败。
+    missing_wp=""
+    for f in src/document/document.vala src/document/file-loader.vala \
+             src/document/file-saver.vala src/document/binary-detector.vala \
+             src/document/encoding-detector.vala src/document/encoding-table.vala \
+             src/document/file-limits.vala; do
+        [ -f "$ROOT_DIR/$f" ] || missing_wp="$missing_wp $f"
+    done
+    if [ -n "$missing_wp" ]; then
+        skip "尚未生成 $APP：等待 WP-1 交付文档核心源文件（编译单元整体失败，非构建骨架缺陷）"
+        info "缺失：$(echo "$missing_wp" | tr ' ' '\n' | sed '/^$/d' | tr '\n' ' ')"
+        info "详见 tests/integration/out/ninja.log"
+    else
+        bad "缺少可执行文件 $APP（Meson 已定义目标，说明编译或链接失败，见 ninja.log）"
+    fi
 fi
 
 # ---------------------------------------------------------------------------
