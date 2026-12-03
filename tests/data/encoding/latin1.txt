@@ -1,0 +1,1 @@
+Café résumé - naïve café, 100% pure Latin-1 sample text for tests.
