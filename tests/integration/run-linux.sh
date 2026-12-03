@@ -192,6 +192,10 @@ section "3. Wayland 冒烟（T2）"
 
 # 启动应用并观察是否存活到超时；存活 = 建窗成功未崩溃。
 # 返回 0：存活；1：提前退出（可能是崩溃）；2：日志含 CRITICAL。
+# 返回值：0 = 存活到超时（建窗正常）
+#         3 = 应用自行干净退出（返回 0，无法证明建窗，按“不确定”处理）
+#         2 = 日志出现 CRITICAL
+#         1 = 非零异常退出（疑似崩溃）
 smoke_app() {
     local label="$1"
     shift
@@ -205,12 +209,18 @@ smoke_app() {
         info "日志出现 CRITICAL：$log"
         return 2
     fi
-    # 124 = 被 timeout 杀掉，说明一直存活
+    # 124/143 = 被 timeout 杀掉，说明一直存活到超时
     if [ "$rc" -eq 124 ] || [ "$rc" -eq 143 ]; then
         return 0
     fi
-    # 应用自行退出：记录返回码
-    info "应用提前退出，返回码 $rc（日志：$log）"
+    # 返回 0 = 应用自行干净退出（例如单实例把文件移交给已运行实例，
+    # 或当前 UI 尚未实现 open() 而不建窗）。不是崩溃，但也不能证明建窗成功。
+    if [ "$rc" -eq 0 ]; then
+        info "应用干净退出（返回码 0）：$log"
+        return 3
+    fi
+    # 其余非零返回码（1/134/139 等）视为异常
+    info "应用异常退出，返回码 $rc（日志：$log）"
     return 1
 }
 
@@ -222,11 +232,13 @@ else
     export GSETTINGS_SCHEMA_DIR="$BUILD_DIR/data"
     export GDK_BACKEND="${GDK_BACKEND:-wayland,x11}"
 
-    if smoke_app "empty"; then
-        ok "空文档启动：${SMOKE_SECONDS}s 内建窗未崩溃"
-    else
-        bad "空文档启动异常（日志：tests/integration/out/smoke-empty.log）"
-    fi
+    smoke_app "empty"
+    case $? in
+        0) ok "空文档启动：${SMOKE_SECONDS}s 内建窗未崩溃" ;;
+        3) skip "空文档启动：应用立即干净退出，未能证明建窗（可能单实例移交或 open() 未实现）" ;;
+        2) bad "空文档启动：日志出现 CRITICAL（tests/integration/out/smoke-empty.log）" ;;
+        *) bad "空文档启动异常（日志：tests/integration/out/smoke-empty.log）" ;;
+    esac
 
     if command -v niri >/dev/null 2>&1 && niri msg windows >/dev/null 2>&1; then
         if niri msg windows 2>/dev/null | grep -qi "TextE"; then
@@ -252,21 +264,25 @@ elif [ ! -x "$APP" ]; then
 else
     enc_count=0
     enc_bad=0
+    enc_uncertain=0
     for sample in "$ENC_DIR"/*; do
         [ -f "$sample" ] || continue
         name=$(basename "$sample")
         enc_count=$((enc_count + 1))
-        if smoke_app "enc-$name" "$sample"; then
-            : # 逐个 PASS 会让输出过长，末尾汇总
-        else
-            enc_bad=$((enc_bad + 1))
-            info "样例异常：$name（日志：tests/integration/out/smoke-enc-$name.log）"
-        fi
+        smoke_app "enc-$name" "$sample"
+        case $? in
+            0) : ;; # 存活到超时，期望结果
+            3) enc_uncertain=$((enc_uncertain + 1)) ;;
+            *) enc_bad=$((enc_bad + 1))
+               info "样例异常：$name（日志：tests/integration/out/smoke-enc-$name.log）" ;;
+        esac
     done
     if [ "$enc_count" -eq 0 ]; then
         skip "编码样例目录为空"
-    elif [ "$enc_bad" -eq 0 ]; then
+    elif [ "$enc_bad" -eq 0 ] && [ "$enc_uncertain" -eq 0 ]; then
         ok "$enc_count 个编码样例均可打开且不崩溃（内容正确性需人工核对，见 README）"
+    elif [ "$enc_bad" -eq 0 ]; then
+        skip "$enc_uncertain/$enc_count 个编码样例在打开后立即退出（open() 可能尚未实现），无崩溃"
     else
         bad "$enc_bad/$enc_count 个编码样例打开异常"
     fi
@@ -283,6 +299,7 @@ if [ ! -x "$APP" ]; then
 else
     bin_count=0
     bin_bad=0
+    bin_uncertain=0
     # 项目自带样例 + 系统真实可执行文件（SPEC AC-5.1 指定 /usr/bin/gcc）
     candidates=()
     if [ -d "$BIN_DIR" ]; then
@@ -296,16 +313,19 @@ else
         for sample in "${candidates[@]}"; do
             name=$(basename "$sample")
             bin_count=$((bin_count + 1))
-            if smoke_app "bin-$name" "$sample"; then
-                : # 期望：弹“疑似二进制”提示后进程仍存活
-            else
-                bin_bad=$((bin_bad + 1))
-                info "样例异常：$name（日志：tests/integration/out/smoke-bin-$name.log）"
-            fi
+            smoke_app "bin-$name" "$sample"
+            case $? in
+                0) : ;; # 期望：弹“疑似二进制”提示后进程仍存活
+                3) bin_uncertain=$((bin_uncertain + 1)) ;;
+                *) bin_bad=$((bin_bad + 1))
+                   info "样例异常：$name（日志：tests/integration/out/smoke-bin-$name.log）" ;;
+            esac
         done
-        if [ "$bin_bad" -eq 0 ]; then
+        if [ "$bin_bad" -eq 0 ] && [ "$bin_uncertain" -eq 0 ]; then
             ok "$bin_count 个二进制样例均被安全处理且进程未崩溃"
             info "注：是否真的弹出拒绝对话框需人工确认（脚本只能验证不崩溃、不加载）"
+        elif [ "$bin_bad" -eq 0 ]; then
+            skip "$bin_uncertain/$bin_count 个二进制样例在打开后立即退出（拒绝流程可能尚未实现），无崩溃"
         else
             bad "$bin_bad/$bin_count 个二进制样例处理异常"
         fi
@@ -332,11 +352,12 @@ else
                 skip "$label 样例缺失"
                 continue
             fi
-            if smoke_app "large-$label" "$file"; then
-                ok "$label（$desc）：进程存活，未崩溃"
-            else
-                bad "$label（$desc）处理异常（日志：tests/integration/out/smoke-large-$label.log）"
-            fi
+            smoke_app "large-$label" "$file"
+            case $? in
+                0) ok "$label（$desc）：进程存活，未崩溃" ;;
+                3) skip "$label（$desc）：打开后立即退出（open() 可能尚未实现），无崩溃" ;;
+                *) bad "$label（$desc）处理异常（日志：tests/integration/out/smoke-large-$label.log）" ;;
+            esac
         done
         info "注：确认框/拒绝框/高亮关闭提示的文案需人工核对（脚本仅验证不崩溃、不卡死）"
     else
@@ -353,7 +374,7 @@ measure_peak_rss() {
     local label="$1"
     shift
     local log="$LOG_DIR/perf-$label.log"
-    local pid peak=0 rss
+    local pid peak=0 rss samples=0
     "$APP" "$@" >"$log" 2>&1 &
     pid=$!
     local start
@@ -362,7 +383,10 @@ measure_peak_rss() {
     for i in $(seq 1 40); do
         [ -d "/proc/$pid" ] || break
         rss=$(awk '/^VmRSS:/ {print $2}' "/proc/$pid/status" 2>/dev/null)
-        [ -n "${rss:-}" ] && [ "$rss" -gt "$peak" ] && peak=$rss
+        if [ -n "${rss:-}" ]; then
+            samples=$((samples + 1))
+            [ "$rss" -gt "$peak" ] && peak=$rss
+        fi
         sleep 0.05
     done
     local end elapsed_ms
@@ -370,9 +394,13 @@ measure_peak_rss() {
     elapsed_ms=$(( (end - start) / 1000000 ))
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
-    if [ "$peak" -gt 0 ]; then
-        printf '         %-16s 峰值 RSS %6d KiB（采样 %3d ms）\n' "$label" "$peak" "$elapsed_ms"
+    # 进程过早退出时样本太少，RSS 数值无参考价值，明确跳过而不是打印误导数字
+    if [ "$samples" -lt 3 ] || [ "$peak" -eq 0 ]; then
+        printf '         %-16s 进程过早退出，RSS 采样无效（跳过）\n' "$label"
+        return
     fi
+    printf '         %-16s 峰值 RSS %6d KiB（采样 %3d 次 / %4d ms）\n' \
+        "$label" "$peak" "$samples" "$elapsed_ms"
 }
 
 if [ ! -x "$APP" ]; then

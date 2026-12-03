@@ -62,6 +62,15 @@ meson setup build
 ninja -C build
 ```
 
+> **并行开发期提示**：源文件尚未全部就位时，`meson setup` 仍会成功——
+> 构建系统按文件存在性守卫，缺失的源只跳过、不报错（`meson setup` 输出里会列出
+> “尚未就位的源文件”）。等对应文件落地后执行 `meson setup --reconfigure build`
+> 再 `ninja -C build` 即可纳入编译。
+>
+> 同理，`meson compile -C build texte-pot`（抽取翻译模板）在 `po/POTFILES.in`
+> 中列出的源文件尚未全部就位时会因 xgettext 找不到文件而失败，这是预期行为，
+> 不影响正常构建与测试。
+
 ### 运行
 
 GSettings schema 在开发期尚未安装，需要显式指向构建目录：
@@ -109,6 +118,11 @@ meson setup build -Duchardet=false
 降级时构建系统会定义 Vala 预处理宏 `UCHARDI=0`，源码中统一用
 `#if UCHARDI` / `#if !UCHARDI` 判断（**不要写 `#if UCHARDI == 1`**，
 Vala 预处理器对裸定义与 `=1` 的语义不同）。
+
+另外，即使系统已安装 libuchardet，若 `vapi/uchardet.vapi` 尚未就位，
+构建系统也会自动降级为 `UCHARDI=0` 并在 `meson setup` 输出警告——
+否则 Meson 会追加 `--pkg uchardet`，让 valac 因找不到 Vala 绑定而
+**整个编译单元失败**，阻塞所有源文件的编译。
 
 ## 平台范围与 Windows 路线
 

@@ -73,7 +73,8 @@ foreach src : texte_wp2_sources
 endforeach
 
 if texte_missing_sources.length() > 0
-  message('尚未就位的源文件（等待对应工作包）：\n  ' + '\n  '.join(texte_missing_sources))
+  message('尚未就位的源文件（等待对应工作包）：\n  ' + '\n  '.join(texte_missing_sources) +
+          '\n提示：新文件落地后需重新配置才会纳入编译：meson setup --reconfigure build')
 endif
 
 # --- GResource（WP-3 提供 data/resources.gresource.xml 与 style.css 等）----
