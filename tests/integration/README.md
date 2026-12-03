@@ -118,8 +118,13 @@ GSETTINGS_SCHEMA_DIR=build/data ./build/src/texte tests/data/binary/png-head.bin
 
 基线参考：GTK4 空窗口约 78 MB RSS（属框架固定成本，见 `docs/research/toolchain-env.md`）。
 
-## 已知不适用项（如实记录）
+## 已知构建契约问题（WP-4 记录，需对应工作包修正）
 
+| 问题 | 影响 | 建议修正 |
+|---|---|---|
+| `src/main.vala` 使用 `Posix.setlocale (Posix.LC_ALL, "")` | valac 报 `The name 'Posix' does not exist`；加 `--pkg posix` 后仍报 `setlocale' does not exist in the context of 'Posix'`（Vala 0.56 的 `posix.vapi` 未导出 `setlocale`） | 改用 GLib 自带的 `Intl.setlocale (GLib.LocaleCategory.ALL, "")`，无需额外 `--pkg`（已验证可编译运行）。属 WP-3 源文件，WP-4 不改动 |
+
+## 已知不适用项（如实记录）
 1. **本期无 Windows 产物**：`run-wine.sh` 只输出路线说明。Wine 无法运行 Linux ELF；
    本机无 mingw GTK4 工具链，不构建 PE。
 2. **Wine ≠ Windows 兼容**：即使后续产出 PE，Wine 也只能验证功能层面；
