@@ -7,6 +7,13 @@ TextE 是一个**轻量、纯粹的纯文本编辑器**（记事本定位），�
 - 打开即用、启动快、内存有界、行为可预期。
 - **安全第一**：拒绝打开二进制文件；不做截断加载；不静默转码。
 
+## 当前状态
+
+- 版本：**0.1.0**（`meson.build` 的 `project.version`）。
+- M1–M4 已完成并入库；最终测试结果见 [`docs/TEST-REPORT.md`](docs/TEST-REPORT.md)：
+  T1–T13 为 11 PASS / 0 FAIL / 2 部分通过（T10 IME、T12 内存绝对基线受环境限制）。
+- 仓库远程：`git@github.com:koiflan-514/TextE.git`（SSH）。
+
 ## 功能概览
 
 | 能力 | 说明 |
@@ -62,22 +69,39 @@ meson setup build
 ninja -C build
 ```
 
-> **并行开发期提示**：源文件尚未全部就位时，`meson setup` 仍会成功——
-> 构建系统按文件存在性守卫，缺失的源只跳过、不报错（`meson setup` 输出里会列出
-> “尚未就位的源文件”）。等对应文件落地后执行 `meson setup --reconfigure build`
-> 再 `ninja -C build` 即可纳入编译。
->
-> 同理，`meson compile -C build texte-pot`（抽取翻译模板）在 `po/POTFILES.in`
-> 中列出的源文件尚未全部就位时会因 xgettext 找不到文件而失败，这是预期行为，
-> 不影响正常构建与测试。
+> **从旧构建目录迁移时**：若 `build/` 来自其他绝对路径（例如仓库搬迁前），
+> Meson 缓存可能导致 reconfigure 失败。此时用 `meson setup --wipe build --buildtype=release`
+> 重建即可；`build/` 是忽略目录，不影响源码。
+
+### 安装（可选，用户级）
+
+不写系统目录、无需 sudo：
+
+```sh
+meson setup build --prefix="$HOME/.local" --buildtype=release
+ninja -C build
+meson install -C build
+```
+
+安装会写入 `~/.local/bin/texte`、desktop 入口、GSettings schema、图标、metainfo 与 locale，
+并执行 `glib-compile-schemas`、`update-desktop-database`、`gtk4-update-icon-cache` 后处理。
+若已有开发构建目录，先用 `meson configure build -Dprefix="$HOME/.local"` 调整 prefix 再安装。
+
+安装后可直接运行 `texte`；如需把 TextE 设为 `text/plain` 的用户级默认打开方式：
+
+```sh
+xdg-mime default org.texte.TextE.desktop text/plain
+```
 
 ### 运行
 
-GSettings schema 在开发期尚未安装，需要显式指向构建目录：
+开发构建中 GSettings schema 尚未安装，需要显式指向构建目录：
 
 ```sh
 GSETTINGS_SCHEMA_DIR=build/data ./build/src/texte
 ```
+
+若已按上面的方式 `meson install`，直接运行 `texte` 即可，无需设置该变量。
 
 打开文件：
 
@@ -147,7 +171,8 @@ Windows 10+ **不在本期交付范围**，也不做 mingw 交叉编译。后续
 TextE/
 ├── meson.build / meson_options.txt      构建定义
 ├── COPYING                              GPLv3 全文
-├── docs/                                SPEC / PLAN / CONVENTIONS / 调研
+├── README.md / PRIVACY.md               项目说明与隐私声明
+├── docs/                                SPEC / PLAN / CONVENTIONS / TEST-REPORT / 调研
 ├── src/
 │   ├── main.vala application.vala window.vala page.vala platform.vala
 │   ├── ui/        状态栏、查找条、编码/设置/确认对话框、菜单
@@ -161,6 +186,12 @@ TextE/
     ├── data/{encoding,binary} 编码/二进制样例
     └── integration/          run-linux.sh / run-wine.sh / gen-large.sh / README.md
 ```
+
+## 隐私
+
+TextE 不收集、不上传用户数据，不包含遥测、广告、账号、云同步、崩溃上报或自动更新；
+文件仅在本机读写，设置保存在本地 GSettings。应用代码不主动联网；用户显式点击外部链接
+或打开远程 URI 时，由系统浏览器 / GVfs 处理。完整说明见 [`PRIVACY.md`](PRIVACY.md)。
 
 ## 许可证
 
@@ -182,6 +213,7 @@ TextE 以 **GNU General Public License v3.0 or later** 发布。
 - Vala / C：`/* */` 块注释
 - Meson / Shell / `.desktop.in`：`#` 注释
 - XML / `.gschema.xml` / `.metainfo.xml` / `.gresource.xml`：`<!-- -->`
+- Markdown / HTML：`<!-- -->`
 
 新建文件必须带 SPDX 头（`GPL-3.0-or-later`，**不是** `GPL-3.0-only`）。
 
@@ -199,6 +231,10 @@ TextE 以 **GNU General Public License v3.0 or later** 发布。
 
 ## 文档
 
+- [`PRIVACY.md`](PRIVACY.md) —— 隐私声明（本地数据处理、设置存储、无遥测/上传）
 - `docs/SPEC.md` —— 功能规格与验收标准（FR/NFR、测试矩阵 T1–T13）
 - `docs/PLAN.md` —— 架构、接口契约、构建方案、里程碑
 - `docs/CONVENTIONS.md` —— 许可证、编码风格、目录与 Git 约定
+- `docs/TEST-REPORT.md` —— M4 全链路测试报告（首轮 + 最终复测）
+- `docs/research/oss-editors.md` —— 开源编辑器调研
+- `docs/research/toolchain-env.md` —— 技术栈与本机构建环境实测

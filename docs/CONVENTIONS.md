@@ -1,9 +1,13 @@
 # TextE 编码与工程规范（CONVENTIONS）
 
-> 文档版本：1.0
-> 日期：2026-12-03
+> 文档版本：1.1
+> 日期：2026-12-07
 > 适用范围：TextE 全部源码、资源、测试与提交
 > 配套文档：`docs/SPEC.md`、`docs/PLAN.md`
+>
+> **修订记录**：
+> - 1.1（2026-12-07）：仓库已初始化，更新 §3 目录与 §4 Git 约定；补充 Markdown 文档 SPDX 头示例。
+> - 1.0（2026-12-03）：初版。
 
 本规范对所有并行开发包具有强制约束力；评审与合并前须逐条对照。
 
@@ -65,6 +69,14 @@
 
 **XML / .gschema.xml / .metainfo.xml / .gresource.xml（`<!-- -->`）**
 ```xml
+<!-- <文件名>
+     Copyright (C) 2026 TextE contributors
+     SPDX-License-Identifier: GPL-3.0-or-later
+-->
+```
+
+**Markdown / HTML（`<!-- -->`）**
+```markdown
 <!-- <文件名>
      Copyright (C) 2026 TextE contributors
      SPDX-License-Identifier: GPL-3.0-or-later
@@ -170,9 +182,10 @@
 ```
 TextE/
 ├── meson.build / meson_options.txt        [WP-4]
-├── COPYING / README.md / .gitignore       [WP-4]
+├── COPYING / README.md / PRIVACY.md / .gitignore  [WP-4]
 ├── docs/
 │   ├── SPEC.md / PLAN.md / CONVENTIONS.md
+│   ├── TEST-REPORT.md
 │   └── research/oss-editors.md / toolchain-env.md
 ├── src/
 │   ├── meson.build                        [WP-4]
@@ -199,10 +212,13 @@ TextE/
 
 ## 4. Git 使用约定
 
-### 4.1 初始化与归属
+### 4.1 仓库与归属
 
-- **项目当前不是 Git 仓库。** 由 **WP-4** 在 **M1 阶段第一件事**执行 `git init`（默认分支 `main`），并提交初始骨架（`.gitignore`、`README.md`、`COPYING`、`docs/`、构建文件）。
+- 仓库已初始化，默认分支为 `main`；远程 `origin` 指向
+  `git@github.com:koiflan-514/TextE.git`（SSH）。
+- **不重写已推送历史、不强推**。需要修正时新增提交；确需改写未推送的本地历史时，须在提交说明中注明原因。
 - WP-4 是 Git 仓库与构建文件的**唯一维护者**；其他工作包在自己的分支提交，由 WP-4 负责合并与构建文件冲突解决。
+- 新环境首次使用前确认远程与认证：`git remote -v`、`ssh -T git@github.com`。SSH 认证失败时应停止并如实报告，**不得绕过认证**（不切换到匿名 HTTPS、不关闭主机校验）。
 
 ### 4.2 `.gitignore`（WP-4 维护，至少包含）
 
@@ -227,7 +243,7 @@ TextE/
   - 例：`feat(doc): 实现 BOM→UTF-8→uchardet 编码检测流水线`
 - **小步提交**：一个逻辑变更一次提交；不把生成物/无关格式化混入。
 - **提交前自检**：本包代码能通过 `ninja -C build`；涉及测试的能通过 `meson test -C build`。
-- **里程碑打标签**：M1 → `v0.1.0-m1`、M2 → `v0.1.0-m2`、M3 → `v0.1.0-m3`、M4 → `v0.1.0`。
+- **里程碑打标签**：M1 → `v0.1.0-m1`、M2 → `v0.1.0-m2`、M3 → `v0.1.0-m3`、M4 → `v0.1.0`（当前仓库尚未打标签，发布流程中补打）。
 - **禁止**：提交 `build/` 产物、提交含密钥/本机绝对路径的配置、提交未带 SPDX 头的新源文件。
 
 ---

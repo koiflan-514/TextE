@@ -1,13 +1,15 @@
 # TextE M4 全链路测试报告
 
 > 测试负责人：M4 全链路测试 Agent
-> 被测版本：git HEAD `8f7010a`（工作区干净）
+> 被测版本：git HEAD `8f7010a`（首轮，工作区干净）
 > 测试日期：2026-12-03
 > 环境：Arch Linux / Wayland（niri）、GTK 4.24.2、GtkSourceView5 5.22.0、libuchardet 0.0.8、Vala 0.56.19、Meson 1.12.1、Ninja 1.13.2
 > 依据：`docs/SPEC.md` §8 测试矩阵 T1–T13、`docs/PLAN.md` §6 M4 清单
 > 方法：清零重建 + 真实 GUI 驱动（`gdbus org.gtk.Actions` + `niri msg`）、真实 WP-1 代码字节级 harness、隔离 GSettings、实测性能。所有临时产物位于 `/tmp/opencode/texte-m4/`。
 
 > **修订记录**：本报告首轮测试对象为 `8f7010a`（2026-12-03，见 §1–§7，**不改写**）。首轮 5 个缺陷修复入库后，于 **HEAD `afc784b`（2026-12-04）执行最终复测**，逐项关闭证据与 T1–T13 最终判定见 **§8**。
+>
+> **归档说明（2026-12-07）**：最终复测对象为 `afc784b`；其后 `57b5a0e` 仅提交本报告的最终结论，代码未变。文档同步提交不改变本报告的测试结论。
 
 ---
 

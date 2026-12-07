@@ -1,10 +1,14 @@
 # TextE 架构与开发计划（PLAN）
 
-> 文档版本：1.1（按用户 2026-12-03 终裁修订）
-> 日期：2026-12-03
-> 状态：定稿（作为并行子 Agent 联合开发的施工图）
+> 文档版本：1.2（2026-12-07 文档同步；架构与接口未变）
+> 日期：2026-12-03（初版）；最后核对：2026-12-07
+> 状态：定稿并已实施（M1–M4 完成；当前项目版本 0.1.0，测试结果见 `docs/TEST-REPORT.md`）
 > 上游依据：`docs/research/oss-editors.md`、`docs/research/toolchain-env.md`
 > 配套文档：`docs/SPEC.md`（功能与验收）、`docs/CONVENTIONS.md`（编码与工程规范）
+>
+> **修订记录**：
+> - 1.2（2026-12-07）：同步已安装依赖与构建实现（uchardet 可选 + vapi 守卫）、补充 M1–M4 实施状态；不改变架构/接口契约。
+> - 1.1（2026-12-03）：按用户终裁修订多标签、GtkSourceView5、Linux/Wayland 范围。
 
 ---
 
@@ -20,12 +24,12 @@
 | 二进制判定 | **自建三级判定，命中即弹窗拒绝（不提供强制打开）** | 忠实用户“不能打开二进制文件编辑” |
 | 大文件策略 | **阈值 + 明确告知 + 高亮降级，绝不截断加载** | 保护数据；GTK 超长行有结构性性能问题 |
 | 本期平台 | **仅 Linux / Wayland**；Windows 仅路线文档 | 用户终裁；不做 mingw 交叉、不交付 Windows 产物 |
-| 语言/构建 | Vala 0.56.19 + Meson 1.12.1 + gcc 16.2.1 + GTK 4.24.2 + GLib 2.90.2 + **GtkSourceView5 5.22** | 本机已实测（GSV5 安装中） |
+| 语言/构建 | Vala 0.56.19 + Meson 1.12.1 + gcc 16.2.1 + GTK 4.24.2 + GLib 2.90.2 + **GtkSourceView5 5.22.0** | 本机已实测（GSV5 已安装） |
 
 > ### ⚠️ 依赖前提（显著标注）
 >
 > **本方案需要系统安装 `gtksourceview5`。** 安装命令：`sudo pacman -S gtksourceview5`（5.22.0，约 5.7 MiB）。
-> **该安装由另一环境 Agent 并行处理，本项目/本规划不执行任何安装命令。**
+> 调研阶段该安装由另一环境 Agent 并行完成；当前环境已安装 5.22.0，TextE 不随包分发 GSV5。
 > GSV5 的 Vala vapi 来源结论见 §5.3。
 >
 > 其余依赖（GTK4 4.24.2、libuchardet 0.0.8、Vala、Meson、gcc、libxml2、pcre2）本机均已具备。
@@ -73,11 +77,13 @@
 | 依赖 | 类型 | 版本要求 | 本机 |
 |---|---|---|---|
 | GTK4 | 必需 | ≥ 4.10（用 `Gtk.FileDialog`；实际只用 ≤4.22 API） | 4.24.2 ✅ |
-| **GtkSourceView 5** | **必需** | ≥ 5.10（本机将装 5.22） | **安装中（另一 Agent）** |
+| **GtkSourceView 5** | **必需** | ≥ 5.10 | **5.22.0 ✅（已安装）** |
 | GLib/GIO/GObject | 必需 | ≥ 2.76 | 2.90.2 ✅ |
 | libxml2 / pcre2 | 必需（GSV5 传递依赖） | — | 2.15.4 / 具备 ✅ |
 | libuchardet | 可选（默认开） | ≥ 0.0.8 | 0.0.8 ✅ |
-| Vala / Meson / Ninja / gcc | 构建 | Vala ≥ 0.56 / Meson ≥ 1.2 | 0.56.19 / 1.12.1 / 16.2.1 ✅ |
+| Vala / Meson / Ninja / gcc | 构建 | Vala ≥ 0.56 / Meson ≥ 1.2 | 0.56.19 / 1.12.1 / 1.13.2 / 16.2.1 ✅ |
+
+> 上表为调研阶段基线；2026-12-07 核对时所有必需依赖均已满足，构建与测试通过。
 
 **不引入**：libadwaita、libmagic、ICU（仅对比，不链接）、Web 引擎、任何 IDE/插件库。
 
@@ -532,7 +538,9 @@ StatusBar.encoding_clicked → Page 菜单 → 编码 E
 ## 4. 文件所有权映射（4 个工作包，路径精确固定）
 
 > 规则：**每个文件只有一个所有者**。下列路径即**精确源文件清单**，WP-4 可据此**先行**写好全部 `meson.build`，无需等待其他包。
-> **并行纪律（强制）**：只有 **WP-4** 执行 `git` 命令、写 `meson.build`/`meson_options.txt`/`COPYING`/`README.md`/`.gitignore`/`po/**`/`tests/integration/**`；其他包**只写自己独占的文件**，**不得改动他人文件**，不得 `git init/add/commit`。
+> **并行纪律（强制）**：只有 **WP-4** 执行 `git` 命令、写 `meson.build`/`meson_options.txt`/`COPYING`/`README.md`/`PRIVACY.md`/`.gitignore`/`po/**`/`tests/integration/**`；其他包**只写自己独占的文件**，**不得改动他人文件**，不得 `git init/add/commit`。
+>
+> **实施状态（2026-12-07）**：仓库已初始化（`main`），M1–M4 已按本计划完成并入库；下列工作包划分保留为交付记录。最终测试见 `docs/TEST-REPORT.md`。
 
 ### WP-1 · 文档核心与编码/IO（Document Core & Encoding/IO）
 **职责**：文件加载/保存、编码识别与转换、二进制判定、大文件限值。纯逻辑，可无 GUI 单元测试。
@@ -625,6 +633,7 @@ tests/integration/gen-large.sh
 tests/integration/README.md
 COPYING
 README.md
+PRIVACY.md
 .gitignore
 (仅在发行版缺 gtksourceview-5.vapi 时才需要) vapi/gtksourceview-5.vapi
 ```
@@ -638,7 +647,7 @@ README.md
 | `data/**` | WP-3 | 只读 |
 | `vapi/uchardet.vapi` | WP-1 | 只读 |
 | `vapi/gtksourceview-5.vapi`（若兜底需要） | WP-4 | 只读 |
-| `po/**`、`COPYING`、`README.md`、`.gitignore` | WP-4 | 只读 |
+| `po/**`、`COPYING`、`README.md`、`PRIVACY.md`、`.gitignore` | WP-4 | 只读 |
 | `tests/data/**` | WP-1 | 只读 |
 
 ### 4.2 并行依赖关系与开工顺序
@@ -661,7 +670,7 @@ WP-3 ──(依赖 WP-1/WP-2 接口，已冻结)──┘  M2/M3 联调
 ```
 TextE/
 ├── meson.build / meson_options.txt        [WP-4]
-├── COPYING / README.md / .gitignore       [WP-4]
+├── COPYING / README.md / PRIVACY.md / .gitignore  [WP-4]
 ├── src/
 │   ├── meson.build                        [WP-4]  # executable('texte', 全部源, deps, gresource)
 │   ├── main.vala application.vala window.vala page.vala platform.vala  [WP-3]
@@ -677,8 +686,9 @@ TextE/
 
 ### 5.2 构建要点
 
-- **根 `meson.build`（WP-4）**：`project('texte','vala','c', version:'0.1.0', meson_version:'>=1.2')`；import `gnome`、`i18n`；`gtk4>=4.10`、`glib-2.0>=2.76`、`gio-2.0`、**`gtksourceview-5 >= 5.10`（required: true）**、`uchardet_dep = dependency('uchardet', required: get_option('uchardet'))`；`subdir('data') / subdir('src') / subdir('po') / subdir('tests')`。
-- **`src/meson.build`（WP-4）**：`files()` 汇总下列全部 Vala 源（路径见 §4/§8），`gnome.compile_resources(... source_dir:'../data')`，`executable('texte', sources + gresource, dependencies:[gtk_dep, glib_dep, gio_dep, gsv_dep, uchardet_dep])`；`vala_args: ['--target-glib=2.76']` 与 `--vapidir=vapi` 在根 `add_project_arguments` 注入。
+- **根 `meson.build`（WP-4）**：`project('texte','vala','c', version:'0.1.0', meson_version:'>=1.2')`；import `gnome`、`i18n`；`gtk4>=4.10`、`glib-2.0>=2.76`、`gio-2.0`、`gmodule-2.0`、**`gtksourceview-5 >= 5.10`（required: true）**；`uchardet_dep = dependency('uchardet', version:'>=0.0.8', required:false)`；`subdir('data') / subdir('src') / subdir('po') / subdir('tests')`。
+- **`uchardet` 降级条件（实际实现）**：仅当 `-Duchardet=true`、库存在且 `vapi/uchardet.vapi` 存在时启用；否则定义 `UCHARDI=0`，编码识别退化为候选编码试解码。这样避免 `--pkg uchardet` 缺 vapi 时阻断整个 Vala 编译单元。
+- **`src/meson.build`（WP-4）**：`files()` 汇总下列全部 Vala 源（路径见 §4/§8），`gnome.compile_resources(... source_dir:'../data')`，`executable('texte', sources + gresource, dependencies:[gtk_dep, glib_dep, gio_dep, gmodule_dep, gsv_dep, uchardet_dep])`；`vala_args: ['--target-glib=2.76']` 与 `--vapidir=vapi` 在根 `add_project_arguments` 注入。
 - **vendor vapi**：`vapi_dir = meson.current_source_dir() / 'vapi'`；`add_project_arguments('--vapidir=' + vapi_dir, language:'vala')`。`uchardet.vapi` 由 WP-1 提供。
 - **uchardet 可选**：`meson_options.txt` 增 `option('uchardet', type:'boolean', value:true)`；未找到库时编进 `-DUCHARDI=0`，`EncodingDetector` 走候选回退。
 - **GResource**：`src/meson.build` 内 `gnome.compile_resources('texte-resources', '../data/resources.gresource.xml', source_dir:'../data', c_name:'texte')`；CSS 资源 `/org/texte/TextE/style.css` 在 `Application.startup` 用 `Gtk.CssProvider.load_from_resource()` 加载。GSV5 的 syntax scheme 走 `StyleSchemeManager`，**不打包进 gresource**（用系统内置 scheme，见 §5.3/SPEC FR-9）。
@@ -696,6 +706,8 @@ TextE/
 ---
 
 ## 6. 里程碑
+
+> **实施状态（2026-12-07）**：M1–M4 已按序完成并入库。M4 最终复测结果为 T1–T13：11 PASS / 0 FAIL / 2 部分通过（T10 IME 环境限制、T12 内存绝对基线观察项），详见 `docs/TEST-REPORT.md` §8。本节保留原始里程碑定义与退出标准。
 
 ### M1 · 骨架可编译运行
 - **交付**：WP-4 完成全部 `meson.build`/`meson_options.txt`/`po`/`tests` 基座、`--vapidir`/GSV5 依赖接线并确认 vapi 来源；WP-3 完成 `main/application/window/page(空)`/`platform` + 最小菜单 + CSS + 空 CSD 窗口（含 `Gtk.Notebook` 骨架）；WP-1、WP-2 提供**可编译的空类 stub**（签名同第 3 节）。
